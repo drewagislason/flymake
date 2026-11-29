@@ -3,7 +3,7 @@ name = "flymake"
 version = "1.0.1"
 
 [dependencies]
-flylibc = { git="git@github.com:drewagislason/flylibc.git" }
+flylibc = { git="https://github.com/drewagislason/flylibc.git" }
 # flylibc = { path="../flylibc/" }
 
 [folders]

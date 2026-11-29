@@ -23,7 +23,7 @@ endif
 DEPS=../../flylibc/inc/Fly.h ../inc/flymake.h
 
 # compile local and lib objs the same way
-VPATH = .:../../flylibc/lib
+vpath %.c ../../flylibc/lib
 
 # output folder
 OUT=out
@@ -34,7 +34,7 @@ INCLUDE=-I../inc -I../../flylibc/inc
 # defines
 DEFINES=
 
-CC=cc
+CC ?= cc
 CCFLAGS=-Wall -Werror $(HOSTFLAGS) $(INCLUDE) -o
 CFLAGS=-c $(DEFINES) $(CCFLAGS)
 LFLAGS=$(HOST_LFLAGS) -o

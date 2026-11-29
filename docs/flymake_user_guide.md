@@ -204,7 +204,8 @@ time, do the following.
 
 1. Install a C compiler (if not already installed)
 2. Install git (if not  already installed)
-3. Build flymake with makeall.sh
+3. Build `file2c` from flylibc and put it on your `PATH`
+4. Build flymake with makeall.sh (or `make`)
 
 Installing C and git are beyond the scope of this document. You can search the internet on how to
 accomplish these tasks on your OS.
@@ -217,15 +218,26 @@ $ git --version
 ```
 
 To build flymake from source, clone flymake and the C library flylibc in the same folder (this will
-make subfolders flylibc and flymake):
+make subfolders flylibc and flymake). The flymake Makefile calls `file2c` to regenerate the embedded
+user guide, so build `file2c` from flylibc/tools and copy it into a folder in your `PATH` (for
+example `~/bin`, added in `~/.zshrc` or `~/.bashrc`). `file2c` is a small text-to-C tool; it is
+distinct from flylibc's `flyfile2c`.
 
 ```
-$ git clone git@github.com:drewagislason/flylibc.git
-$ git clone git@github.com:drewagislason/flymake.git
-$ cd flymake/src
+$ git clone https://github.com/drewagislason/flylibc.git
+$ git clone https://github.com/drewagislason/flymake.git
+$ cd flylibc/tools
+$ make
+$ mkdir -p ~/bin
+$ cp file2c ~/bin
+$ export PATH="$PATH:$HOME/bin"
+$ cd ../../flymake/src
 $ ./makeall.sh
 $ ./flymake --help
 ```
+
+You can run `make` or `make CC=clang` instead of `./makeall.sh`. The Makefile expects flylibc as a
+sibling folder (`../../flylibc` from `flymake/src`).
 
 One way to make flymake accessible to all your projects is to keep it in a folder in your `$PATH`.
 

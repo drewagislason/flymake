@@ -667,6 +667,7 @@ int main(int argc, const char *argv[])
   int                 nArgs;
   bool_t              fWorked       = TRUE;
   fmkErr_t            err           = FMK_ERR_NONE;
+  flyCliErr_t         cliErr;
 
   // initialize flymake state
   FlyMakeStateInit(&state);
@@ -675,8 +676,13 @@ int main(int argc, const char *argv[])
   state.opts.fWarning = TRUE;
 
   // parse the cmdline line into state fields
-  if(FlyCliParse(&cli) != FLYCLI_ERR_NONE)
+  cliErr = FlyCliParse(&cli);
+  if(cliErr != FLYCLI_ERR_NONE)
+  {
+    if((cliErr == FLYCLI_HELP) || (cliErr == FLYCLI_VERSION))
+      exit(0);
     FlyMakeErrExit();
+  }
   if(state.opts.fAll)
     state.opts.fRebuild = TRUE;
   m_debug = state.opts.debug;

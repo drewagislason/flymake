@@ -47,14 +47,26 @@ Once installed, verify the C compiler truly is installed. At the command-prompt 
 $ cc --version
 ```
 
-Assuming the C compiler reported a version, create flymake by typing the following:
+Assuming the C compiler reported a version, clone flylibc and flymake as sibling folders, build
+`file2c` from flylibc/tools and put it on your `PATH`, then build flymake. `file2c` is required
+because the flymake Makefile uses it to regenerate the embedded user guide from markdown. (`file2c`
+is a simple text-to-C tool; it is distinct from flylibc's `flyfile2c`.)
 
 ```bash
-$ git clone git@github.com:drewagislason/flymake.git
-$ cd flymake/src/
+$ git clone https://github.com/drewagislason/flylibc.git
+$ git clone https://github.com/drewagislason/flymake.git
+$ cd flylibc/tools
+$ make
+$ mkdir -p ~/bin
+$ cp file2c ~/bin
+$ export PATH="$PATH:$HOME/bin"
+$ cd ../../flymake/src/
 $ ./makeall.sh
 $ ./flymake --help
 ```
+
+`./makeall.sh` just runs `make`. You can also run `make` or `make CC=clang` directly. The Makefile
+looks for flylibc in `../../flylibc` (that is, a sibling of the flymake folder).
 
 ## Quick Start
 
@@ -67,8 +79,8 @@ $ flymake/src/flymake new world
 $ flymake/src/flymake run world
 ```
 
-If you want flymake accessible from any where, add it to your path. I put the flymake executable in
-the folder `~/bin`.
+If you want flymake accessible from any where, add it to your path. I put my common tools in the
+folder `~/bin`.
 
 ```bash
 $ mkdir ~/bin
