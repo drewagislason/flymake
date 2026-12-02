@@ -1071,11 +1071,12 @@ static unsigned FmkDepNumDependencies(const char *szTomlFile)
   if(szTomlFile)
   {
     psz = FlyTomlTableFind(szTomlFile, m_szDepTable);
+    if(psz)
+      psz = FlyTomlKeyIter(psz, &key);
     while(psz)
     {
-      psz = FlyTomlKeyIter(psz, &key);
-      if(psz)
-        ++nDeps;
+      ++nDeps;
+      psz = FlyMakeTomlKeyIterNext(psz, &key);
     }
   }
 
@@ -1919,7 +1920,7 @@ static fmkErr_t FmkDepProcessToml(flyMakeState_t *pRootState, flyMakeState_t *pS
     }
 
     // look for next dependency
-    pszIter = FlyTomlKeyIter(pszIter, &depKeys.keyDep);
+    pszIter = FlyMakeTomlKeyIterNext(pszIter, &depKeys.keyDep);
   }
 
   // iter through TOML file again and see if we need to recurse into any of the projects
@@ -1933,7 +1934,7 @@ static fmkErr_t FmkDepProcessToml(flyMakeState_t *pRootState, flyMakeState_t *pS
       err = FmkDepProcessToml(pRootState, pDep->pState);
 
     // look for next dependency
-    pszIter = FlyTomlKeyIter(pszIter, &depKeys.keyDep);
+    pszIter = FlyMakeTomlKeyIterNext(pszIter, &depKeys.keyDep);
   }
 
   FlyMakeDbgPrintf(FMK_DEBUG_SOME, "  err %u, root: incs \"%s\", libs \"%s\"\n", err, pRootState->incs.sz, pRootState->libs.sz);
@@ -2066,7 +2067,11 @@ fmkErr_t FlyMakeDepListBuild(flyMakeState_t *pRootState)
       {
         if(pDep->pState)
         {
-          err = FlyMakeBuildLibs(pDep->pState);
+          err = FlyMakePrebuild(pDep->pState);
+          if(!err)
+            err = FlyMakeBuildLibs(pDep->pState);
+          if(!err)
+            err = FlyMakePostbuild(pDep->pState);
           if(pDep->pState->fLibCompiled)
           {
             pRootState->fLibCompiled = TRUE;

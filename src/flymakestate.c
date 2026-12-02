@@ -160,6 +160,8 @@ void FlyMakeStatePrint(const flyMakeState_t *pState)
   // from [package] in flymake.toml
   FlyMakePrintf("szProjName  %s\n", FlyStrNullOk(pState->szProjName));
   FlyMakePrintf("szProjVer   %s\n", FlyStrNullOk(pState->szProjVer));
+  FlyMakePrintf("szPrebuild  %s\n", FlyStrNullOk(pState->szPrebuild));
+  FlyMakePrintf("szPostbuild %s\n", FlyStrNullOk(pState->szPostbuild));
   FlyMakePrintf("incs:       %s\n", pState->incs.sz);
   FlyMakePrintf("libs:       %s\n", pState->libs.sz);
 

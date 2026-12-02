@@ -1,0 +1,7 @@
+[package]
+name = "prepost"
+version = "0.1.0"
+
+[build]
+prebuild = "scripts/prebuild.sh"
+postbuild = "scripts/postbuild.sh"

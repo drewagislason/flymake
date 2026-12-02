@@ -385,6 +385,10 @@ static fmkErr_t FlyMakeCmdBuild(flyMakeState_t *pState)
   err = FlyMakeDepListBuild(pState);
   nArgs = FlyCliNumArgs(pState->pCli);
 
+  // prebuild runs once per project, before any compile/link of this project
+  if(!err)
+    err = FlyMakePrebuild(pState);
+
   if(!err)
   {
     // "flymake build" with no target builds entire project
@@ -406,6 +410,10 @@ static fmkErr_t FlyMakeCmdBuild(flyMakeState_t *pState)
       }
     }
   }
+
+  // postbuild runs only after a successful build
+  if(!err)
+    err = FlyMakePostbuild(pState);
 
   if(err)
     FlyMakePrintErr(err, szErrExtra);
@@ -447,12 +455,16 @@ static fmkErr_t FmkRunCliTargets(flyMakeState_t *pState, const char *szDefTarget
   // build everything first, as test or run depends on target(s) being built first
   err = FlyMakeDepListBuild(pState);
   if(!err)
+    err = FlyMakePrebuild(pState);
+  if(!err)
   {
     szErrExtra = pState->szRoot;
     pTarget = FlyMakeTargetAlloc(pState, szErrExtra, &err);
     err = FlyMakeBuild(pState, pTarget, &szErrExtra);
     pTarget = FlyMakeTargetFree(pTarget);
   }
+  if(!err)
+    err = FlyMakePostbuild(pState);
 
   // all programs share the same command-line and args
   if(!err)

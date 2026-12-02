@@ -25,7 +25,7 @@
 #define FMK_SZ_OUT            "out/"
 #define FMK_SZ_DEP_DIR        "deps/"
 #define FMK_SZ_FLYMAKE_TOML   "flymake.toml"
-#define FMK_SZ_VERSION        "1.0.2"
+#define FMK_SZ_VERSION        "1.0.3"
 #define FMK_SRC_DEPTH         3
 
 typedef struct
@@ -176,6 +176,8 @@ typedef struct flyMakeState
   char                *szProjVer;       // project version from flymake.toml file, e.g. "1.1.15"
   flyMakeCompiler_t   *pCompilerList;   // ptr to 1 or more compiler cmdlines for compiling, linking, etc..
   flyMakeFolder_t     *pFolderList;     // ptr to list of folders
+  char                *szPrebuild;      // [build] prebuild script path relative to project root, or NULL
+  char                *szPostbuild;     // [build] postbuild script path relative to project root, or NULL
 
   // see FlyMakeDepAlloc()
   flyMakeDep_t       *pDepList;       // ptr to list of dependencies (may be NULL)
@@ -254,6 +256,9 @@ fmkErr_t            FlyMakeTomlCheckString      (flyMakeState_t *pState, tomlKey
 char               *FlyMakeTomlRootFind         (const char *szPath, const flyMakeCompiler_t *pCompilerList, fmkErr_t *pErr);
 bool_t              FlyMakeTomlRootFill         (flyMakeState_t *pState, const char *szRootFolder);
 bool_t              FlyMakeTomlAlloc            (flyMakeState_t *pState, const char *szName);
+const char         *FlyMakeTomlKeyIterNext      (const char *szIter, tomlKey_t *pKey);
+fmkErr_t            FlyMakePrebuild             (flyMakeState_t *pState);
+fmkErr_t            FlyMakePostbuild            (flyMakeState_t *pState);
 const char         *FlyMakeTomlFmtCompile       (flyMakeState_t *pState, const char *szExt);
 const char         *FlyMakeTomlFmtLink          (flyMakeState_t *pState, const char *szExt);
 const char         *FlyMakeTomlFmtArchive       (flyMakeState_t *pState);

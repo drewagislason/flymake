@@ -4,6 +4,7 @@
   license: MIT <https://mit-license.org>
 **************************************************************************************************/
 #include "flymake.h"
+#include <unistd.h>
 
 typedef struct
 {
@@ -31,6 +32,10 @@ static const char m_szTomlFmtDefault[] =
   "# \"lib/\" = \"--rl\"\n"
   "# \"src/\" = \"--rt\"\n"
   "# \"src/\" = \"--rs\"\n"
+  "\n"
+  "[build]\n"
+  "# prebuild = \"scripts/prebuild.sh\"\n"
+  "# postbuild = \"scripts/postbuild.sh\"\n"
 };
 
 // archiving .o (objs) into a library is the same for all languages
@@ -972,7 +977,7 @@ bool_t FmkTomlProcessCompiler(flyMakeState_t *pState)
       err = FmkTomlProcessCompilerKey(pState, &key);
       if(err)
         break;
-      szIter = FlyTomlKeyIter(szIter, &key);
+      szIter = FlyMakeTomlKeyIterNext(szIter, &key);
     }
   }
 
@@ -1255,7 +1260,7 @@ bool_t FmkTomlProcessFolders(flyMakeState_t *pState)
       }
 
       // next key
-      szIter = FlyTomlKeyIter(szIter, &key);
+      szIter = FlyMakeTomlKeyIterNext(szIter, &key);
     }
   }
 
@@ -1362,7 +1367,319 @@ bool_t FmkTomlProcessFolders(flyMakeState_t *pState)
 }
 
 /*-------------------------------------------------------------------------------------------------
-  Process `[package]`, `[compiler]` and `[folders]` sections in optional flymake.toml
+  Skip whitespace, blank lines and comments in a TOML file, same rules as FlyToml.
+
+  @param    szLine    ptr into a TOML file
+  @return   ptr to the next non-blank content, or to '\0'
+*///-----------------------------------------------------------------------------------------------
+static const char * FmkTomlSkipWhite(const char *szLine)
+{
+  szLine = FlyStrSkipWhite(szLine);
+  while(*szLine && (FlyStrLineIsBlank(szLine) || *FlyStrSkipWhite(szLine) == '#'))
+  {
+    szLine = FlyStrLineNext(szLine);
+    szLine = FlyStrSkipWhite(szLine);
+  }
+  return szLine;
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Continue iterating keys in a `[table]`, but stop at the next `[table]` header.
+
+  `FlyTomlKeyIter()` continues into the following table, so a key in `[build]` after
+  `[dependencies]` would otherwise be treated as another dependency. Use `FlyTomlKeyIter()`
+  for the first key (the table pointer from `FlyTomlTableFind()`), then this function for
+  each following key. For inline tables, keep using `FlyTomlKeyIter()`.
+
+  @param    szIter    previous iterator returned by FlyTomlKeyIter() or FlyMakeTomlKeyIterNext()
+  @param    pKey      receives the key/value pair
+  @return   ptr to next key, or NULL if this table has no more keys
+*///-----------------------------------------------------------------------------------------------
+const char * FlyMakeTomlKeyIterNext(const char *szIter, tomlKey_t *pKey)
+{
+  const char *psz;
+
+  if(!szIter)
+    return NULL;
+
+  psz = FmkTomlSkipWhite(szIter);
+  if(*psz == '\0' || *psz == '[')
+    return NULL;
+
+  return FlyTomlKeyIter(szIter, pKey);
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Process the optional `[build]` section of flymake.toml.
+
+  Fills in pState->szPrebuild and pState->szPostbuild. Both keys and the whole section are
+  optional. Unknown keys, empty strings and non-string values are errors.
+
+  @param    pState    state with optional flymake.toml file
+  @return   TRUE if worked, FALSE if failed
+*///-----------------------------------------------------------------------------------------------
+bool_t FmkTomlProcessBuild(flyMakeState_t *pState)
+{
+  static const char  szUnknownKey[]   = "unknown key, expected \"prebuild\" or \"postbuild\"";
+  static const char  szEmptyPre[]     = "prebuild= cannot be empty";
+  static const char  szEmptyPost[]    = "postbuild= cannot be empty";
+  static const char  szKeyPrebuild[]  = "prebuild";
+  static const char  szKeyPostbuild[] = "postbuild";
+
+  tomlKey_t     key;
+  const char   *pszTable;
+  const char   *szIter      = NULL;
+  char         *szKey       = NULL;
+  char         *szValue     = NULL;
+  bool_t        fWorked     = TRUE;
+
+  FlyAssert(pState);
+
+  if(!pState->szTomlFile)
+    return TRUE;
+
+  pszTable = FlyTomlTableFind(pState->szTomlFile, "build");
+  if(!pszTable)
+    return TRUE;
+
+  szIter = FlyTomlKeyIter(pszTable, &key);
+  while(szIter && fWorked)
+  {
+    szKey = FlyMakeTomlKeyAlloc(key.szKey);
+    if(!szKey)
+    {
+      FlyMakeErrMem();
+      fWorked = FALSE;
+      break;
+    }
+
+    if(strcmp(szKey, szKeyPrebuild) != 0 && strcmp(szKey, szKeyPostbuild) != 0)
+    {
+      FlyMakeErrToml(pState, key.szKey, szUnknownKey);
+      fWorked = FALSE;
+    }
+    else if(FlyMakeTomlCheckString(pState, &key) != FMK_ERR_NONE)
+      fWorked = FALSE;
+    else
+    {
+      szValue = FlyMakeTomlStrAlloc(key.szValue);
+      if(!szValue)
+      {
+        FlyMakeErrMem();
+        fWorked = FALSE;
+      }
+      else if(szValue[0] == '\0')
+      {
+        FlyMakeErrToml(pState, key.szValue,
+          (strcmp(szKey, szKeyPrebuild) == 0) ? szEmptyPre : szEmptyPost);
+        fWorked = FALSE;
+        FlyFree(szValue);
+        szValue = NULL;
+      }
+      else if(strcmp(szKey, szKeyPrebuild) == 0)
+      {
+        FlyStrFreeIf(pState->szPrebuild);
+        pState->szPrebuild = szValue;
+        szValue = NULL;
+      }
+      else
+      {
+        FlyStrFreeIf(pState->szPostbuild);
+        pState->szPostbuild = szValue;
+        szValue = NULL;
+      }
+    }
+
+    FlyStrFreeIf(szKey);
+    szKey = NULL;
+    if(fWorked)
+      szIter = FlyMakeTomlKeyIterNext(szIter, &key);
+  }
+
+  return fWorked;
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Append szIn to pDst as a single-quoted shell argument. Internal quotes become '\''.
+
+  @param    pDst    destination smart string
+  @param    szIn    raw string to quote
+  @return   TRUE if worked, FALSE if out of memory
+*///-----------------------------------------------------------------------------------------------
+static bool_t FmkShellQuote(flyStrSmart_t *pDst, const char *szIn)
+{
+  const char *psz;
+  bool_t      fWorked = TRUE;
+
+  if(!FlyStrSmartCat(pDst, "'"))
+    fWorked = FALSE;
+
+  psz = szIn;
+  while(fWorked && *psz)
+  {
+    if(*psz == '\'')
+    {
+      if(!FlyStrSmartCat(pDst, "'\\''"))
+        fWorked = FALSE;
+    }
+    else if(!FlyStrSmartNCat(pDst, psz, 1))
+      fWorked = FALSE;
+    ++psz;
+  }
+
+  if(fWorked && !FlyStrSmartCat(pDst, "'"))
+    fWorked = FALSE;
+
+  return fWorked;
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Resolve a [build] script path against the project root.
+
+  Absolute paths (starting with / or \\) are used as-is. Relative paths are appended to
+  pState->szFullPath.
+
+  @param    pState    project state with szFullPath
+  @param    szScript  path from flymake.toml
+  @return   allocated resolved path, or NULL if out of memory
+*///-----------------------------------------------------------------------------------------------
+static char * FmkBuildScriptResolve(const flyMakeState_t *pState, const char *szScript)
+{
+  char     *szResolved;
+  unsigned  size;
+
+  FlyAssert(pState && pState->szFullPath && szScript);
+
+  if(isslash(*szScript))
+    szResolved = FlyStrClone(szScript);
+  else
+  {
+    size = strlen(pState->szFullPath) + strlen(szScript) + 1;
+    szResolved = FlyAlloc(size);
+    if(szResolved)
+    {
+      strcpy(szResolved, pState->szFullPath);
+      strcat(szResolved, szScript);
+    }
+  }
+
+  return szResolved;
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Run a [build] prebuild or postbuild script in the project root.
+
+  The script is invoked as: (cd 'project_root' && sh 'script_path')
+
+  @param    pState      project state
+  @param    szKey       "prebuild" or "postbuild"
+  @param    szScript    path as given in flymake.toml
+  @return   FMK_ERR_NONE if worked or no script, FMK_ERR_CUSTOM if failed, FMK_ERR_MEM if no memory
+*///-----------------------------------------------------------------------------------------------
+static fmkErr_t FmkBuildScriptRun(flyMakeState_t *pState, const char *szKey, const char *szScript)
+{
+  flyStrSmart_t  *pCmd    = NULL;
+  char           *szResolved;
+  fmkErr_t        err     = FMK_ERR_NONE;
+  int             ret;
+
+  FlyAssert(pState && szKey && szScript);
+
+  szResolved = FmkBuildScriptResolve(pState, szScript);
+  if(!szResolved)
+    return FlyMakeErrMem();
+
+  // verify the script exists and is a readable regular file
+  if(!FlyFileExistsFile(szResolved))
+  {
+    if(FlyFileExistsFolder(szResolved))
+    {
+      FlyMakePrintf("flymake error: [build] %s script `%s` is not a regular file (resolved path: %s)\n",
+                    szKey, szScript, szResolved);
+    }
+    else
+    {
+      FlyMakePrintf("flymake error: [build] %s script `%s` not found (resolved path: %s)\n",
+                    szKey, szScript, szResolved);
+    }
+    err = FMK_ERR_CUSTOM;
+  }
+  else if(access(szResolved, R_OK) != 0)
+  {
+    FlyMakePrintf("flymake error: [build] %s script `%s` is not readable (resolved path: %s)\n",
+                  szKey, szScript, szResolved);
+    err = FMK_ERR_CUSTOM;
+  }
+
+  // build: (cd 'root' && sh 'script')
+  if(!err)
+  {
+    pCmd = FlyStrSmartAlloc(strlen(pState->szFullPath) + strlen(szScript) + 32);
+    if(!pCmd)
+      err = FlyMakeErrMem();
+    else
+    {
+      FlyStrSmartCpy(pCmd, "(cd ");
+      if(!FmkShellQuote(pCmd, pState->szFullPath) ||
+         !FlyStrSmartCat(pCmd, " && sh ") ||
+         !FmkShellQuote(pCmd, szScript) ||
+         !FlyStrSmartCat(pCmd, ")"))
+        err = FlyMakeErrMem();
+    }
+  }
+
+  if(!err)
+  {
+    FlyMakePrintfEx(FMK_VERBOSE_SOME, "# running %s script %s\n", szKey, szScript);
+    ret = FlyMakeSystem(FMK_VERBOSE_SOME, &pState->opts, pCmd->sz);
+    if(ret != 0)
+    {
+      FlyMakePrintf("flymake error: %s script `%s` failed\n", szKey, szScript);
+      err = FMK_ERR_CUSTOM;
+    }
+  }
+
+  FlyStrSmartFree(pCmd);
+  FlyFree(szResolved);
+  return err;
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Run the optional [build] prebuild script for this project, if any.
+
+  Invoked at the start of a build of this project (after any dependencies have been built), and
+  before any compile or link step for this project. Does nothing if no prebuild= key was set.
+  The working directory is the project root. The script is run with `sh`.
+
+  @param    pState    project state
+  @return   FMK_ERR_NONE if worked or no script, otherwise an error
+*///-----------------------------------------------------------------------------------------------
+fmkErr_t FlyMakePrebuild(flyMakeState_t *pState)
+{
+  if(!pState || !pState->szPrebuild)
+    return FMK_ERR_NONE;
+  return FmkBuildScriptRun(pState, "prebuild", pState->szPrebuild);
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Run the optional [build] postbuild script for this project, if any.
+
+  Invoked only after a successful build of this project. Does nothing if no postbuild= key was
+  set, or if the caller skips it after a failed build. The working directory is the project root.
+  The script is run with `sh`.
+
+  @param    pState    project state
+  @return   FMK_ERR_NONE if worked or no script, otherwise an error
+*///-----------------------------------------------------------------------------------------------
+fmkErr_t FlyMakePostbuild(flyMakeState_t *pState)
+{
+  if(!pState || !pState->szPostbuild)
+    return FMK_ERR_NONE;
+  return FmkBuildScriptRun(pState, "postbuild", pState->szPostbuild);
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Process `[package]`, `[compiler]`, `[folders]` and `[build]` sections in optional flymake.toml
 
   Sets up the following fields in pState: szTomlFile, szProjName, szProjVer, szLibName, szSrcName,
   szArchiveFmt, pCompilerList, pFolderList.
@@ -1404,6 +1721,10 @@ bool_t FlyMakeTomlAlloc(flyMakeState_t *pState, const char *szName)
 
   // called even if no flymake.toml for defaults, has custom error messages
   if(fWorked && !FmkTomlProcessFolders(pState))
+    fWorked = FALSE;
+
+  // optional [build] section, has custom error messages
+  if(fWorked && !FmkTomlProcessBuild(pState))
     fWorked = FALSE;
 
   FlyMakeDbgPrintf(FMK_DEBUG_MORE, "  fWorked %u\n", fWorked);
