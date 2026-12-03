@@ -36,6 +36,7 @@ static const char m_szTomlFmtDefault[] =
   "[build]\n"
   "# prebuild = \"scripts/prebuild.sh\"\n"
   "# postbuild = \"scripts/postbuild.sh\"\n"
+  "# clean = \"scripts/clean.sh\"\n"
 };
 
 // archiving .o (objs) into a library is the same for all languages
@@ -1412,19 +1413,21 @@ const char * FlyMakeTomlKeyIterNext(const char *szIter, tomlKey_t *pKey)
 /*-------------------------------------------------------------------------------------------------
   Process the optional `[build]` section of flymake.toml.
 
-  Fills in pState->szPrebuild and pState->szPostbuild. Both keys and the whole section are
-  optional. Unknown keys, empty strings and non-string values are errors.
+  Fills in pState->szPrebuild, pState->szPostbuild and pState->szClean. All keys and the
+  whole section are optional. Unknown keys, empty strings and non-string values are errors.
 
   @param    pState    state with optional flymake.toml file
   @return   TRUE if worked, FALSE if failed
 *///-----------------------------------------------------------------------------------------------
 bool_t FmkTomlProcessBuild(flyMakeState_t *pState)
 {
-  static const char  szUnknownKey[]   = "unknown key, expected \"prebuild\" or \"postbuild\"";
+  static const char  szUnknownKey[]   = "unknown key, expected \"prebuild\", \"postbuild\" or \"clean\"";
   static const char  szEmptyPre[]     = "prebuild= cannot be empty";
   static const char  szEmptyPost[]    = "postbuild= cannot be empty";
+  static const char  szEmptyClean[]   = "clean= cannot be empty";
   static const char  szKeyPrebuild[]  = "prebuild";
   static const char  szKeyPostbuild[] = "postbuild";
+  static const char  szKeyClean[]     = "clean";
 
   tomlKey_t     key;
   const char   *pszTable;
@@ -1453,7 +1456,8 @@ bool_t FmkTomlProcessBuild(flyMakeState_t *pState)
       break;
     }
 
-    if(strcmp(szKey, szKeyPrebuild) != 0 && strcmp(szKey, szKeyPostbuild) != 0)
+    if(strcmp(szKey, szKeyPrebuild) != 0 && strcmp(szKey, szKeyPostbuild) != 0 &&
+       strcmp(szKey, szKeyClean) != 0)
     {
       FlyMakeErrToml(pState, key.szKey, szUnknownKey);
       fWorked = FALSE;
@@ -1470,8 +1474,12 @@ bool_t FmkTomlProcessBuild(flyMakeState_t *pState)
       }
       else if(szValue[0] == '\0')
       {
-        FlyMakeErrToml(pState, key.szValue,
-          (strcmp(szKey, szKeyPrebuild) == 0) ? szEmptyPre : szEmptyPost);
+        const char *szEmpty = szEmptyClean;
+        if(strcmp(szKey, szKeyPrebuild) == 0)
+          szEmpty = szEmptyPre;
+        else if(strcmp(szKey, szKeyPostbuild) == 0)
+          szEmpty = szEmptyPost;
+        FlyMakeErrToml(pState, key.szValue, szEmpty);
         fWorked = FALSE;
         FlyFree(szValue);
         szValue = NULL;
@@ -1482,10 +1490,16 @@ bool_t FmkTomlProcessBuild(flyMakeState_t *pState)
         pState->szPrebuild = szValue;
         szValue = NULL;
       }
-      else
+      else if(strcmp(szKey, szKeyPostbuild) == 0)
       {
         FlyStrFreeIf(pState->szPostbuild);
         pState->szPostbuild = szValue;
+        szValue = NULL;
+      }
+      else
+      {
+        FlyStrFreeIf(pState->szClean);
+        pState->szClean = szValue;
         szValue = NULL;
       }
     }
@@ -1567,12 +1581,12 @@ static char * FmkBuildScriptResolve(const flyMakeState_t *pState, const char *sz
 }
 
 /*-------------------------------------------------------------------------------------------------
-  Run a [build] prebuild or postbuild script in the project root.
+  Run a [build] prebuild, postbuild or clean script in the project root.
 
   The script is invoked as: (cd 'project_root' && sh 'script_path')
 
   @param    pState      project state
-  @param    szKey       "prebuild" or "postbuild"
+  @param    szKey       "prebuild", "postbuild" or "clean"
   @param    szScript    path as given in flymake.toml
   @return   FMK_ERR_NONE if worked or no script, FMK_ERR_CUSTOM if failed, FMK_ERR_MEM if no memory
 *///-----------------------------------------------------------------------------------------------
@@ -1676,6 +1690,23 @@ fmkErr_t FlyMakePostbuild(flyMakeState_t *pState)
   if(!pState || !pState->szPostbuild)
     return FMK_ERR_NONE;
   return FmkBuildScriptRun(pState, "postbuild", pState->szPostbuild);
+}
+
+/*-------------------------------------------------------------------------------------------------
+  Run the optional [build] clean script for this project, if any.
+
+  Invoked only for `flymake clean`, after flymake's built-in deletion of out/ and optional
+  programs, libraries and (with --all) the deps/ folder. Does nothing if no clean= key was set.
+  The working directory is the project root. The script is run with `sh`.
+
+  @param    pState    project state
+  @return   FMK_ERR_NONE if worked or no script, otherwise an error
+*///-----------------------------------------------------------------------------------------------
+fmkErr_t FlyMakeCleanScript(flyMakeState_t *pState)
+{
+  if(!pState || !pState->szClean)
+    return FMK_ERR_NONE;
+  return FmkBuildScriptRun(pState, "clean", pState->szClean);
 }
 
 /*-------------------------------------------------------------------------------------------------

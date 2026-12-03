@@ -310,8 +310,15 @@ static flyStrSmart_t * FmkArgs(const flyCli_t *pCli)
 static fmkErr_t FlyMakeCmdClean(flyMakeState_t *pState)
 {
   fmkErr_t  err = FMK_ERR_NONE;
+
+  // built-in clean first, so out/ (and optional programs, libs, deps/) are
+  // removed even if the [build] clean script is missing or fails
   if(!FlyMakeCleanFiles(pState))
     err = FMK_ERR_BAD_PATH;
+
+  if(!err)
+    err = FlyMakeCleanScript(pState);
+
   return err;
 }
 

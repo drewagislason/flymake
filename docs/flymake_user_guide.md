@@ -328,6 +328,7 @@ version = "0.1.0"
 [build]
 # prebuild = "scripts/prebuild.sh"
 # postbuild = "scripts/postbuild.sh"
+# clean = "scripts/clean.sh"
 ```
 
 ### 4.1 - flymake.toml `[package]` Section
@@ -584,17 +585,19 @@ dee4fc6 flymake: version 0.1.2 first checkin. Can only do --version and --help
 
 ### 4.5 - flymake.toml `[build]` Section
 
-The optional `[build]` section names shell scripts to run before and after a project is built.
+The optional `[build]` section names shell scripts to run before and after a project is built,
+and when it is cleaned.
 
 ```
 [build]
 prebuild = "scripts/prebuild.sh"
 postbuild = "scripts/postbuild.sh"
+clean = "scripts/clean.sh"
 ```
 
-Both keys are optional. You may specify only `prebuild`, only `postbuild`, both, or omit the
-`[build]` section entirely. Projects without a `[build]` section behave exactly as they did
-before.
+All three keys are optional. You may specify any combination of `prebuild`, `postbuild` and
+`clean`, or omit the `[build]` section entirely. Projects without a `[build]` section behave
+exactly as they did before.
 
 Each value is a path to a shell script, relative to the project root (the folder that contains
 `flymake.toml`). A subfolder is allowed, for example `"scripts/foo.sh"`. Paths may contain
@@ -608,9 +611,14 @@ spaces if the TOML string is quoted. Absolute paths are also accepted.
   It does not run for `flymake clean` or `flymake new`.
 - `postbuild` runs only after a successful build of that project. If the prebuild script fails, a
   compile or link fails, or the build is aborted for any other reason, `postbuild` is not run.
-- The scripts still run when the project is already up to date, so a prebuild script can generate
-  source files that flymake will then compile in the same invocation.
-- `flymake clean` and `flymake new` never run these scripts.
+- The prebuild and postbuild scripts still run when the project is already up to date, so a
+  prebuild script can generate source files that flymake will then compile in the same invocation.
+- `clean` runs only for `flymake clean` (including `-B` and `--all`). It does not run for
+  `flymake build`, `flymake run`, `flymake test` or `flymake new`. It runs after flymake has
+  already deleted `out/` and, with `-B` or `--all`, programs, libraries and (for `--all`) the
+  `deps/` folder. Use it to remove generated files that flymake does not know about, for example
+  a header produced from a markdown file.
+- `flymake new` never runs any of these scripts.
 - With `-n` (dry run), flymake prints the commands it would run, but does not execute the scripts.
 
 **Working directory and how the script is invoked**
@@ -628,26 +636,35 @@ be a regular file, and be readable.
 
 **Dependencies**
 
-If a dependency has its own `flymake.toml` with a `[build]` section, that dependency's scripts
-run when that dependency is built, relative to that dependency's project root. The root project's
-scripts do not run for a dependency, and a dependency's scripts do not run for the root. The
-order for a full project build is:
+If a dependency has its own `flymake.toml` with a `[build]` section, that dependency's
+`prebuild` and `postbuild` scripts run when that dependency is built, relative to that
+dependency's project root. The root project's scripts do not run for a dependency, and a
+dependency's scripts do not run for the root. The order for a full project build is:
 
 1. Discover and build each dependency (for each: prebuild, compile/link, postbuild)
 2. Run the root project's prebuild script
 3. Compile and link the root project
 4. Run the root project's postbuild script
 
+`flymake clean` does not recurse into dependencies, except that `--all` removes the entire
+`deps/` folder with `rm -rf`. A dependency's `clean` script is never run. Only the current
+project's `clean` script runs.
+
 **Errors**
 
 Unknown keys in `[build]`, a value that is not a string, or an empty string are errors in
 `flymake.toml`, reported in the usual `file:line:col: error:` form. The valid keys are
-`prebuild` and `postbuild`.
+`prebuild`, `postbuild` and `clean`.
 
 If a script cannot be found, is a directory, or is not readable, flymake prints an error that
 includes the key name, the path given in `flymake.toml`, and the resolved path, then exits with
 status 1. If the script itself exits with a non-zero status, flymake reports that the script
 failed and exits with status 1.
+
+A missing script is checked only when that script would run. So `flymake build` still works if
+the `clean` script is absent, and `flymake clean` still works if a `prebuild` or `postbuild`
+script is absent. If the `clean` script is missing or fails, flymake's built-in clean (deleting
+`out/` and optional programs, libraries and `deps/`) has already been done.
 
 ## 5 - A Discussion on C Dependies
 
@@ -885,6 +902,13 @@ $ rm -rf deps/
 
 If using git, you can simply use `git clean` instead. Important! make sure you've checked in all
 your source files before you do this or git will delete them!
+
+If the project's `flymake.toml` has a `[build]` `clean` script, flymake runs it after the
+built-in deletions above, including after `--all` removes `deps/`. Only the current project's
+`clean` script runs; `flymake clean` does not recurse into dependencies or run a dependency's
+`clean` script. If the script is missing or fails, the built-in clean has already happened, and
+flymake exits with status 1. With `-n`, the command is printed but not executed. See
+[Section 4.5 - flymake.toml `[build]` Section]("#4.5-flymake.toml-build-Section").
 
 ### 6.3 - New Command
 

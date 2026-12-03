@@ -178,6 +178,7 @@ typedef struct flyMakeState
   flyMakeFolder_t     *pFolderList;     // ptr to list of folders
   char                *szPrebuild;      // [build] prebuild script path relative to project root, or NULL
   char                *szPostbuild;     // [build] postbuild script path relative to project root, or NULL
+  char                *szClean;         // [build] clean script path relative to project root, or NULL
 
   // see FlyMakeDepAlloc()
   flyMakeDep_t       *pDepList;       // ptr to list of dependencies (may be NULL)
@@ -259,6 +260,7 @@ bool_t              FlyMakeTomlAlloc            (flyMakeState_t *pState, const c
 const char         *FlyMakeTomlKeyIterNext      (const char *szIter, tomlKey_t *pKey);
 fmkErr_t            FlyMakePrebuild             (flyMakeState_t *pState);
 fmkErr_t            FlyMakePostbuild            (flyMakeState_t *pState);
+fmkErr_t            FlyMakeCleanScript          (flyMakeState_t *pState);
 const char         *FlyMakeTomlFmtCompile       (flyMakeState_t *pState, const char *szExt);
 const char         *FlyMakeTomlFmtLink          (flyMakeState_t *pState, const char *szExt);
 const char         *FlyMakeTomlFmtArchive       (flyMakeState_t *pState);
