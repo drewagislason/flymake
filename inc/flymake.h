@@ -25,7 +25,7 @@
 #define FMK_SZ_OUT            "out/"
 #define FMK_SZ_DEP_DIR        "deps/"
 #define FMK_SZ_FLYMAKE_TOML   "flymake.toml"
-#define FMK_SZ_VERSION        "1.0.3"
+#define FMK_SZ_VERSION        "1.0.4"
 #define FMK_SRC_DEPTH         3
 
 typedef struct

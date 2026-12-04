@@ -1,6 +1,6 @@
 # flymake User Manual
 
-Version 1.0.1
+Version 1.0.4
 
 Inspired by Rust's Cargo, flymake is a C/C++ project build, test and package manager, all in one.
 
