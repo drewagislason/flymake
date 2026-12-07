@@ -1283,7 +1283,8 @@ bool_t FmkTomlProcessFolders(flyMakeState_t *pState)
         psz = FlyStrPathNameLast(szName, NULL);
         for(j = 0; j < NumElements(m_aDefFolders); ++j)
         {
-          if(strcmp(psz, m_aDefFolders[j].szFolder) == 0)
+          // a folder already given in [folders] overrides the default rule, e.g. "src/" = "--rt"
+          if(strcmp(psz, m_aDefFolders[j].szFolder) == 0 && FlyMakeTomlFindRule(pState, szName) == FMK_RULE_NONE)
           {
             pFolder = FlyAllocZ(sizeof(*pFolder));
             if(!pFolder)
